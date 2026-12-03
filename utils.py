@@ -1,15 +1,20 @@
 import os
+import re
 import sys
 import json
 import copy
 
+
+def get_app_dir():
+    """Returns the application base directory, honoring frozen executable location."""
+    if getattr(sys, 'frozen', False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
 def get_config_path():
     """Returns absolute path to config.json, honoring frozen executable directory."""
-    if getattr(sys, 'frozen', False):
-        base_dir = os.path.dirname(sys.executable)
-    else:
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(base_dir, "config.json")
+    return os.path.join(get_app_dir(), "config.json")
 
 CONFIG_FILE = get_config_path()
 
@@ -129,6 +134,11 @@ MEDIA_EXTENSIONS = {
     '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.mpeg', '.mpg', '.m4v', '.3gp'
 }
 
+def natural_sort_key(name):
+    """Returns a sort key that orders embedded numbers numerically."""
+    return [int(part) if part.isdigit() else part.lower() for part in re.split(r'(\d+)', name)]
+
+
 def get_audio_files(folder_path):
     """
     Returns a list of media files and directories in the folder.
@@ -149,6 +159,6 @@ def get_audio_files(folder_path):
     except (PermissionError, OSError):
         pass
     
-    # Sort: Directories first, then files
-    files.sort(key=lambda x: (not x[1], x[0].lower()))
+    # Sort: Directories first, then files using natural numeric ordering
+    files.sort(key=lambda x: (not x[1], natural_sort_key(x[0])))
     return files

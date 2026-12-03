@@ -668,7 +668,8 @@ class StreamFeatures:
         if not self.config.get("obs_export", True):
             return
         try:
-            with open("now_playing.txt", "w", encoding="utf-8") as f:
+            path = os.path.join(utils.get_app_dir(), "now_playing.txt")
+            with open(path, "w", encoding="utf-8") as f:
                 f.write(filename)
         except Exception as e:
             print(f"Error writing to now_playing.txt: {e}")
@@ -676,7 +677,8 @@ class StreamFeatures:
     def log_stream_marker(self):
         try:
             timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            with open("stream_timestamps.txt", "a", encoding="utf-8") as f:
+            path = os.path.join(utils.get_app_dir(), "stream_timestamps.txt")
+            with open(path, "a", encoding="utf-8") as f:
                 f.write(f"[{timestamp}] Stream Marker Placed\n")
             accessibility.speak(i18n.t("spk_marker_saved"), level="minimal")
         except Exception as e:
@@ -762,8 +764,13 @@ class StreamFeatures:
 
         # 2. Check frame current_playing_file attribute if present
         if hasattr(self.frame, 'current_playing_file') and self.frame.current_playing_file:
-            if os.path.exists(self.frame.current_playing_file):
-                return self.frame.current_playing_file
+            playing = self.frame.current_playing_file
+            if os.path.exists(playing):
+                return playing
+            if getattr(self.frame, 'current_folder', ''):
+                joined = os.path.join(self.frame.current_folder, playing)
+                if os.path.exists(joined):
+                    return joined
 
         # 3. Check selected item in file list
         if hasattr(self.frame, 'list_ctrl') and hasattr(self.frame, 'filtered_file_list_data'):

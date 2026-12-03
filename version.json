@@ -1,7 +1,7 @@
 {
-  "version": "2.2.0",
-  "release_notes_id": "Penambahan kotak edit input volume manual di sebelah slider dengan efek fading bertahap, sinkronisasi pembaca layar untuk slider dan kotak edit volume, serta penyempurnaan akurasi transisi fading.",
-  "release_notes_en": "Added a manual volume edit field next to the volume slider with smooth fading transitions, aligned screen reader values between the slider and edit field, and improved fading transition timing accuracy.",
-  "download_url": "https://github.com/muhamadalfian20892/Streamer/releases/download/v2.2.0/Streamer-v2.2.0-win64.zip",
-  "published_at": "2026-11-26"
+  "version": "2.3.0",
+  "release_notes_id": "Pengurutan daftar file dan folder secara natural (1, 2, 10), dialog pembaruan baru dengan catatan rilis read-only serta tombol Perbarui/Nanti Saja, pemasangan pembaruan otomatis tanpa ekstrak manual, dan perbaikan tombol Play/Pause setelah trek selesai.",
+  "release_notes_en": "Natural numeric sorting for files and folders (1, 2, 10), a new update dialog with read-only release notes and Update/Update Later buttons, automatic update installation and restart, and fixes for Play/Pause state after a track ends.",
+  "download_url": "https://github.com/muhamadalfian20892/Streamer/releases/download/v2.3.0/Streamer-v2.3.0-win64.zip",
+  "published_at": "2026-12-03"
 }

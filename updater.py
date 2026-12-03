@@ -9,6 +9,9 @@ All dialogs, labels, and speech messages use natural, humanized language.
 import os
 import sys
 import json
+import shutil
+import tempfile
+import zipfile
 import urllib.request
 import urllib.error
 import threading
@@ -19,7 +22,7 @@ import i18n
 import accessibility
 import utils
 
-CURRENT_VERSION = "2.2.0"
+CURRENT_VERSION = "2.3.0"
 
 # Target repository details kept internal to backend logic
 _REPO_OWNER = "muhamadalfian20892"
@@ -27,7 +30,7 @@ _REPO_NAME = "Streamer"
 _RELEASES_API_URL = f"https://api.github.com/repos/{_REPO_OWNER}/{_REPO_NAME}/releases/latest"
 _RAW_VERSION_URL = f"https://raw.githubusercontent.com/{_REPO_OWNER}/{_REPO_NAME}/main/version.json"
 _DEFAULT_ARCHIVE_URL = f"https://github.com/{_REPO_OWNER}/{_REPO_NAME}/archive/refs/heads/main.zip"
-_USER_AGENT = "StreamerApp/2.2 (Windows NT)"
+_USER_AGENT = "StreamerApp/2.3 (Windows NT)"
 
 
 def parse_version(ver_str):
@@ -123,6 +126,7 @@ class DownloadProgressDialog(wx.Dialog):
 
         self.init_ui()
         self.CenterOnParent()
+        self.Bind(wx.EVT_CLOSE, self.on_cancel)
         self.start_download()
 
     def init_ui(self):
@@ -205,18 +209,90 @@ class DownloadProgressDialog(wx.Dialog):
             wx.CallAfter(self._on_complete, False, str(e))
 
     def _update_progress(self, pct, label_text):
-        if not self.cancelled:
+        if not self.cancelled and not self.IsBeingDeleted():
             self.gauge.SetValue(pct)
             self.status_lbl.SetLabel(label_text)
 
     def _on_complete(self, success, err):
-        self.Destroy()
+        if not self.IsBeingDeleted():
+            self.Destroy()
         if self.on_finished:
             self.on_finished(success, self.target_path, err)
 
     def on_cancel(self, event):
         self.cancelled = True
-        self.Destroy()
+        if not self.IsBeingDeleted():
+            self.Destroy()
+
+
+class UpdateAvailableDialog(wx.Dialog):
+    """Accessible update dialog with a read-only changelog and Update / Update Later actions."""
+
+    def __init__(self, parent, new_ver, notes):
+        title = i18n.t("updater_available_title")
+        super().__init__(
+            parent,
+            title=title,
+            size=(560, 440),
+            style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER
+        )
+        self.SetMinSize((440, 340))
+        self.new_ver = new_ver
+        self.notes = (notes or "").strip() or i18n.t("updater_changelog_empty")
+        self.init_ui()
+        self.CenterOnParent()
+
+    def init_ui(self):
+        title = i18n.t("updater_available_title")
+        panel = wx.Panel(self, name=title)
+        panel.SetName(title)
+        sizer = wx.BoxSizer(wx.VERTICAL)
+
+        header_text = i18n.t(
+            "updater_available_header",
+            new_ver=self.new_ver,
+            curr_ver=CURRENT_VERSION
+        )
+        header_lbl = wx.StaticText(panel, label=header_text, name=header_text)
+        header_lbl.SetName(header_text)
+        sizer.Add(header_lbl, 0, wx.ALL | wx.EXPAND, 12)
+
+        notes_label_text = i18n.t("updater_changelog_label")
+        notes_lbl = wx.StaticText(panel, label=notes_label_text, name=notes_label_text)
+        notes_lbl.SetName(notes_label_text)
+        sizer.Add(notes_lbl, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 12)
+
+        self.changelog_ctrl = wx.TextCtrl(
+            panel,
+            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_RICH2,
+            name=notes_label_text
+        )
+        self.changelog_ctrl.SetName(notes_label_text)
+        self.changelog_ctrl.SetToolTip(i18n.t("updater_changelog_tip"))
+        self.changelog_ctrl.SetValue(self.notes)
+        self.changelog_ctrl.SetInsertionPoint(0)
+        sizer.Add(self.changelog_ctrl, 1, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 12)
+
+        btn_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        btn_sizer.AddStretchSpacer()
+
+        update_label = i18n.t("btn_update")
+        self.btn_update = wx.Button(panel, wx.ID_OK, label=update_label, name=update_label)
+        self.btn_update.SetName(update_label)
+        self.btn_update.SetToolTip(update_label)
+        self.btn_update.SetDefault()
+        btn_sizer.Add(self.btn_update, 0, wx.RIGHT, 8)
+
+        later_label = i18n.t("btn_update_later")
+        self.btn_later = wx.Button(panel, wx.ID_CANCEL, label=later_label, name=later_label)
+        self.btn_later.SetName(later_label)
+        self.btn_later.SetToolTip(later_label)
+        btn_sizer.Add(self.btn_later, 0)
+
+        sizer.Add(btn_sizer, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 12)
+        panel.SetSizer(sizer)
+        self.SetEscapeId(wx.ID_CANCEL)
+        self.changelog_ctrl.SetFocus()
 
 
 def check_for_updates_interactive(parent_frame):
@@ -280,22 +356,95 @@ def _handle_interactive_result(parent_frame, info):
     # Update is available
     new_ver = info.get("version", "2.0")
     notes = info.get("notes") or ""
-    prompt_msg = i18n.t("updater_available_msg", new_ver=new_ver, notes=notes)
 
     if hasattr(parent_frame, 'speak'):
         parent_frame.speak(f"{i18n.t('updater_available_title')} v{new_ver}")
 
-    dlg = wx.MessageDialog(
-        parent_frame,
-        prompt_msg,
-        i18n.t("updater_available_title"),
-        wx.YES_NO | wx.ICON_QUESTION
-    )
+    dlg = UpdateAvailableDialog(parent_frame, new_ver, notes)
     res = dlg.ShowModal()
     dlg.Destroy()
 
-    if res == wx.ID_YES:
+    if res == wx.ID_OK:
         _start_update_download(parent_frame, info)
+
+
+def _stage_update_zip(zip_path, staging_dir, app_dir):
+    """Extracts update archive into staging_dir, unwrapping single root folders and preserving config.json."""
+    extract_root = os.path.join(staging_dir, "raw")
+    os.makedirs(extract_root, exist_ok=True)
+    abs_root = os.path.abspath(extract_root)
+
+    with zipfile.ZipFile(zip_path, 'r') as zf:
+        for member in zf.infolist():
+            target = os.path.abspath(os.path.join(abs_root, member.filename))
+            if target != abs_root and not target.startswith(abs_root + os.sep):
+                raise ValueError(f"Unsafe archive entry: {member.filename}")
+        zf.extractall(abs_root)
+
+    entries = os.listdir(abs_root)
+    payload_dir = abs_root
+    if len(entries) == 1:
+        only_entry = os.path.join(abs_root, entries[0])
+        if os.path.isdir(only_entry):
+            payload_dir = only_entry
+
+    final_stage = os.path.join(staging_dir, "payload")
+    shutil.move(payload_dir, final_stage)
+    if os.path.exists(extract_root):
+        shutil.rmtree(extract_root, ignore_errors=True)
+
+    # Never overwrite the user's existing config.json
+    if os.path.exists(os.path.join(app_dir, "config.json")):
+        staged_cfg = os.path.join(final_stage, "config.json")
+        if os.path.exists(staged_cfg):
+            os.remove(staged_cfg)
+
+    return final_stage
+
+
+def _apply_update_and_restart(parent_frame, staging_dir, temp_dir, new_ver):
+    """Applies staged update files to the app directory and restarts the application."""
+    app_dir = utils.get_app_dir()
+
+    if getattr(sys, 'frozen', False):
+        exe_path = os.path.abspath(sys.executable)
+        pid = os.getpid()
+        bat_path = os.path.join(tempfile.gettempdir(), f"streamer_update_{pid}.bat")
+        bat_content = (
+            "@echo off\r\n"
+            "setlocal\r\n"
+            f'set "PID={pid}"\r\n'
+            f'set "STAGE={staging_dir}"\r\n'
+            f'set "APP={app_dir}"\r\n'
+            f'set "EXE={exe_path}"\r\n'
+            f'set "TMPDIR={temp_dir}"\r\n'
+            "set /a COUNT=0\r\n"
+            ":waitloop\r\n"
+            'tasklist /FI "PID eq %PID%" 2>NUL | find /I "%PID%" >NUL\r\n'
+            "if errorlevel 1 goto copyfiles\r\n"
+            "set /a COUNT+=1\r\n"
+            "if %COUNT% GEQ 20 goto copyfiles\r\n"
+            "timeout /t 1 /nobreak >NUL\r\n"
+            "goto waitloop\r\n"
+            ":copyfiles\r\n"
+            'xcopy "%STAGE%\\*" "%APP%\\" /E /Y /I /Q >NUL\r\n'
+            'rmdir /S /Q "%TMPDIR%" 2>NUL\r\n'
+            'start "" "%EXE%"\r\n'
+            '(goto) 2>nul & del "%~f0"\r\n'
+        )
+        with open(bat_path, "w", encoding="utf-8") as f:
+            f.write(bat_content)
+
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=flags, close_fds=True)
+    else:
+        shutil.copytree(staging_dir, app_dir, dirs_exist_ok=True)
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        script_path = os.path.abspath(sys.argv[0])
+        subprocess.Popen([sys.executable, script_path], cwd=app_dir)
+
+    if parent_frame and not parent_frame.IsBeingDeleted():
+        parent_frame.Close()
 
 
 def _start_update_download(parent_frame, info):
@@ -303,37 +452,68 @@ def _start_update_download(parent_frame, info):
     if not download_url:
         return
 
-    # Determine destination folder (user's Downloads folder)
-    downloads_dir = os.path.join(os.path.expanduser("~"), "Downloads")
-    if not os.path.exists(downloads_dir):
-        downloads_dir = os.getcwd()
-
     new_ver = info.get("version", "update")
-    target_filename = f"Streamer-v{new_ver}.zip"
-    target_path = os.path.join(downloads_dir, target_filename)
+    temp_dir = tempfile.mkdtemp(prefix="streamer_update_")
+    target_path = os.path.join(temp_dir, f"Streamer-v{new_ver}.zip")
+
+    def on_stage_finished(staging_dir, err):
+        if err is not None:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            fail_msg = i18n.t("updater_apply_failed", err=err)
+            if hasattr(parent_frame, 'speak'):
+                parent_frame.speak(fail_msg)
+            err_dlg = wx.MessageDialog(
+                parent_frame,
+                fail_msg,
+                i18n.t("updater_title"),
+                wx.OK | wx.ICON_ERROR
+            )
+            err_dlg.ShowModal()
+            err_dlg.Destroy()
+            return
+
+        msg = i18n.t("updater_complete_msg", ver=new_ver)
+        if hasattr(parent_frame, 'speak'):
+            parent_frame.speak(msg)
+
+        confirm = wx.MessageDialog(
+            parent_frame,
+            msg,
+            i18n.t("updater_complete_title"),
+            wx.OK | wx.ICON_INFORMATION
+        )
+        confirm.ShowModal()
+        confirm.Destroy()
+
+        try:
+            _apply_update_and_restart(parent_frame, staging_dir, temp_dir, new_ver)
+        except Exception as apply_err:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            fail_msg = i18n.t("updater_apply_failed", err=str(apply_err))
+            err_dlg = wx.MessageDialog(
+                parent_frame,
+                fail_msg,
+                i18n.t("updater_title"),
+                wx.OK | wx.ICON_ERROR
+            )
+            err_dlg.ShowModal()
+            err_dlg.Destroy()
 
     def on_download_finished(success, saved_path, err):
         if success:
-            msg = i18n.t("updater_complete_msg", path=saved_path)
             if hasattr(parent_frame, 'speak'):
-                parent_frame.speak(i18n.t("updater_complete_title"))
+                parent_frame.speak(i18n.t("updater_extracting"))
 
-            confirm = wx.MessageDialog(
-                parent_frame,
-                msg,
-                i18n.t("updater_complete_title"),
-                wx.YES_NO | wx.ICON_INFORMATION
-            )
-            ans = confirm.ShowModal()
-            confirm.Destroy()
-
-            if ans == wx.ID_YES:
+            def stage_worker():
                 try:
-                    norm_path = os.path.normpath(saved_path)
-                    subprocess.Popen(f'explorer /select,"{norm_path}"')
-                except Exception:
-                    pass
+                    staging_dir = _stage_update_zip(saved_path, temp_dir, utils.get_app_dir())
+                    wx.CallAfter(on_stage_finished, staging_dir, None)
+                except Exception as stage_err:
+                    wx.CallAfter(on_stage_finished, None, str(stage_err))
+
+            threading.Thread(target=stage_worker, daemon=True).start()
         else:
+            shutil.rmtree(temp_dir, ignore_errors=True)
             if err and err != "CANCELLED":
                 fail_msg = i18n.t("updater_failed")
                 if hasattr(parent_frame, 'speak'):

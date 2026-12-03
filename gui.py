@@ -51,8 +51,10 @@ class MediaDropTarget(wx.FileDropTarget):
             parent = os.path.dirname(first_item)
             name = os.path.basename(first_item)
             self.frame.load_folder(parent)
-            self.frame.select_file_by_name(name)
-            self.frame.play_selected_item()
+            if self.frame.select_file_by_name(name):
+                self.frame.play_selected_item()
+            else:
+                self.frame.play_file_path(first_item)
             self.frame.speak(i18n.t("spk_drag_file", name=name))
             return True
         return False
@@ -288,7 +290,7 @@ class StreamerFrame(wx.Frame):
             wid = self.video_panel.GetHandle()
             self.player = Player(wid=wid)
             # Register MPV callbacks
-            self.player.mp.observe_property('eof-reached', self.on_eof)
+            self.player.observe_property('eof-reached', self.on_eof)
         except Exception as e:
             wx.MessageBox(f"Error initializing Player: {e}", "Error", wx.ICON_ERROR)
 
@@ -335,15 +337,14 @@ class StreamerFrame(wx.Frame):
         i18n.unregister_listener(self.on_i18n_language_changed)
         if hasattr(self, 'stream_features'):
             self.stream_features.unregister_global_hotkeys()
+            if getattr(self.stream_features, 'soundboard_player', None):
+                self.stream_features.soundboard_player.terminate()
         if self.fader:
             self.fader.cancel()
         if hasattr(self, 'player_timer') and self.player_timer.IsRunning():
             self.player_timer.Stop()
-        if self.player and hasattr(self.player, 'mp'):
-            try:
-                self.player.mp.terminate()
-            except Exception:
-                pass
+        if self.player:
+            self.player.terminate()
         event.Skip()
 
     def init_ui(self):
@@ -1278,7 +1279,8 @@ class StreamerFrame(wx.Frame):
                 self.list_ctrl.Select(i)
                 self.list_ctrl.Focus(i)
                 self.list_ctrl.EnsureVisible(i)
-                break
+                return True
+        return False
 
     def on_open_folder(self, event):
         dlg = wx.DirDialog(self, i18n.t("menu_open_folder_help"), defaultPath=self.current_folder)
@@ -1294,8 +1296,10 @@ class StreamerFrame(wx.Frame):
             path = dlg.GetPath()
             parent = os.path.dirname(path)
             self.load_folder(parent)
-            self.select_file_by_name(os.path.basename(path))
-            self.play_selected_item()
+            if self.select_file_by_name(os.path.basename(path)):
+                self.play_selected_item()
+            else:
+                self.play_file_path(path)
         dlg.Destroy()
 
     def on_recent_selected(self, event):
@@ -1390,7 +1394,7 @@ class StreamerFrame(wx.Frame):
 
     def play_selected_item(self):
         selected = self.list_ctrl.GetFirstSelected()
-        if selected == -1:
+        if selected == -1 or selected >= len(self.filtered_file_list_data):
             self.speak(i18n.t("spk_no_selection"))
             return
 
@@ -1401,43 +1405,51 @@ class StreamerFrame(wx.Frame):
             # Navigate into directory
             self.load_folder(full_path)
         else:
-            # Play file
-            if not self.player:
-                return
+            self.play_file_path(full_path)
 
-            fade_enabled = self.config.get("fade_enabled", False)
-            fade_duration = self.config.get("fade_duration", 0.5)
+    def play_file_path(self, full_path):
+        """Loads and plays an audio/video file by path, applying fade if enabled."""
+        if not self.player or not full_path:
+            return
 
-            if not self.fader:
-                self.fader = fading.AudioFader(self.player)
+        filename = os.path.basename(full_path)
+        fade_enabled = self.config.get("fade_enabled", False)
+        fade_duration = self.config.get("fade_duration", 0.5)
 
-            self.current_playing_file = filename
+        if not self.fader:
+            self.fader = fading.AudioFader(self.player)
 
-            def on_started():
-                self.speak(i18n.t("spk_playing", name=filename))
-                self.update_play_button_label()
-                self.SetTitle(f"Streamer App - {filename}")
-                self.update_status_bar(state=i18n.t("status_playing", name=filename))
-                if self.config.get("obs_export", False):
-                    self.stream_features.export_now_playing(filename)
+        self.current_playing_file = filename
 
-            if fade_enabled and self.player.is_playing() and fade_duration > 0:
-                self._cancel_volume_fade(sync_edit=True)
-                current_vol = self.vol_slider.GetValue()
-                self.fader.fade_and_play(full_path, fade_duration, current_vol, on_complete=on_started)
-            else:
-                self._cancel_volume_fade(sync_edit=True)
-                if self.fader:
-                    self.fader.cancel()
-                self.player.load(full_path)
-                on_started()
+        def on_started():
+            self.speak(i18n.t("spk_playing", name=filename))
+            self.update_play_button_label()
+            self.SetTitle(f"Streamer App - {filename}")
+            self.update_status_bar(state=i18n.t("status_playing", name=filename))
+            if self.config.get("obs_export", False):
+                self.stream_features.export_now_playing(filename)
+
+        if fade_enabled and self.player.is_playing() and fade_duration > 0:
+            self._cancel_volume_fade(sync_edit=True)
+            current_vol = self.vol_slider.GetValue()
+            self.fader.fade_and_play(full_path, fade_duration, current_vol, on_complete=on_started)
+        else:
+            self._cancel_volume_fade(sync_edit=True)
+            if self.fader:
+                self.fader.cancel()
+            self.player.load(full_path)
+            on_started()
+
+    def _handle_track_ended(self):
+        self.update_play_button_label()
+        self.update_status_bar(i18n.t("status_stopped"))
 
     def on_eof(self, name, value):
         if value is True:
             if self.config.get("autoplay", False):
                 wx.CallAfter(self.play_next_file)
             else:
-                wx.CallAfter(self.update_status_bar, i18n.t("status_stopped"))
+                wx.CallAfter(self._handle_track_ended)
 
     def play_previous_file(self):
         """Plays the previous audio track in the list."""
@@ -1521,6 +1533,7 @@ class StreamerFrame(wx.Frame):
             self.player.stop()
         except Exception:
             pass
+        self.current_playing_file = ""
         self.seek_slider.SetValue(0)
         self.time_btn.SetLabel("00:00 / 00:00")
         self.update_play_button_label()
@@ -1535,6 +1548,9 @@ class StreamerFrame(wx.Frame):
         if getattr(self.player.mp, 'idle_active', getattr(self.player.mp, 'core_idle', True)):
             self.play_selected_item()
             return
+
+        if getattr(self.player.mp, 'eof_reached', False):
+            self.player.seek_absolute(0)
 
         fade_pause = self.config.get("fade_pause", False)
 
@@ -2042,7 +2058,7 @@ class StreamerFrame(wx.Frame):
     def on_list_context_menu(self, event):
         """Presents context menu for selected item in ListCtrl."""
         selected = self.list_ctrl.GetFirstSelected()
-        if selected == -1:
+        if selected == -1 or selected >= len(self.filtered_file_list_data):
             return
 
         filename, is_folder = self.filtered_file_list_data[selected]
@@ -2261,7 +2277,7 @@ class StreamerFrame(wx.Frame):
             self.speak(i18n.t("spk_mono_on") if enabled else i18n.t("spk_mono_off"))
 
     def open_now_playing_file(self, event):
-        path = os.path.abspath("now_playing.txt")
+        path = os.path.join(utils.get_app_dir(), "now_playing.txt")
         if not os.path.exists(path):
             try:
                 with open(path, "w", encoding="utf-8") as f:

@@ -430,12 +430,19 @@ TRANSLATIONS = {
         "updater_checking": "Memeriksa pembaruan aplikasi...",
         "updater_up_to_date": "Aplikasi sudah dalam versi terbaru (versi {ver}).",
         "updater_available_title": "Pembaruan Tersedia",
-        "updater_available_msg": "Versi terbaru {new_ver} telah tersedia.\n\nCatatan rilis:\n{notes}\n\nApakah Anda ingin mengunduh pembaruan sekarang?",
+        "updater_available_header": "Versi {new_ver} tersedia (versi saat ini: {curr_ver}).",
+        "updater_changelog_label": "Catatan rilis:",
+        "updater_changelog_empty": "Tidak ada catatan rilis untuk versi ini.",
+        "updater_changelog_tip": "Gunakan tombol panah atas dan bawah untuk membaca catatan rilis.",
+        "btn_update": "Perbarui",
+        "btn_update_later": "Nanti Saja",
         "updater_downloading": "Mengunduh pembaruan...",
         "updater_downloading_progress": "Mengunduh: {pct}% ({dl_mb:.1f} MB dari {total_mb:.1f} MB)",
         "updater_downloading_unknown": "Mengunduh: {dl_mb:.1f} MB",
+        "updater_extracting": "Menyiapkan berkas pembaruan...",
         "updater_complete_title": "Pembaruan Selesai",
-        "updater_complete_msg": "Berkas pembaruan berhasil diunduh ke:\n{path}\n\nApakah Anda ingin membuka folder tersebut?",
+        "updater_complete_msg": "Aplikasi telah diperbarui ke versi {ver}. Klik OK untuk memulai ulang aplikasi.",
+        "updater_apply_failed": "Gagal memasang pembaruan secara otomatis: {err}",
         "updater_failed": "Pembaruan gagal diunduh. Silakan coba lagi nanti.",
         "updater_error": "Tidak dapat memeriksa pembaruan saat ini. Pastikan koneksi internet aktif dan coba kembali.",
         "settings_check_updates_startup": "Periksa pembaruan secara otomatis saat aplikasi dimulai",
@@ -443,7 +450,7 @@ TRANSLATIONS = {
 
         # About Dialog
         "about_title": "Tentang Streamer App",
-        "about_body": "Streamer App versi 2.2\n\nPemutar audio dan media aksesibel untuk pengguna pembaca layar dan kreator streaming.\nDilengkapi dukungan Mode Standar, Mode Lanjutan, pengatur waktu tidur, pergantian bahasa instan, dan pembaruan aplikasi.",
+        "about_body": "Streamer App versi 2.3\n\nPemutar audio dan media aksesibel untuk pengguna pembaca layar dan kreator streaming.\nDilengkapi dukungan Mode Standar, Mode Lanjutan, pengatur waktu tidur, pergantian bahasa instan, dan pembaruan aplikasi.",
     },
 
     "en": {
@@ -864,12 +871,19 @@ TRANSLATIONS = {
         "updater_checking": "Checking for application updates...",
         "updater_up_to_date": "You are already using the latest version (version {ver}).",
         "updater_available_title": "Update Available",
-        "updater_available_msg": "A new version {new_ver} is available.\n\nRelease notes:\n{notes}\n\nWould you like to download the update now?",
+        "updater_available_header": "Version {new_ver} is available (current version: {curr_ver}).",
+        "updater_changelog_label": "Release notes:",
+        "updater_changelog_empty": "No release notes were provided for this version.",
+        "updater_changelog_tip": "Use the up and down arrow keys to read the release notes.",
+        "btn_update": "Update",
+        "btn_update_later": "Update Later",
         "updater_downloading": "Downloading update...",
         "updater_downloading_progress": "Downloading: {pct}% ({dl_mb:.1f} MB of {total_mb:.1f} MB)",
         "updater_downloading_unknown": "Downloading: {dl_mb:.1f} MB",
-        "updater_complete_title": "Update Downloaded",
-        "updater_complete_msg": "The update file was successfully downloaded to:\n{path}\n\nWould you like to open this folder?",
+        "updater_extracting": "Preparing update files...",
+        "updater_complete_title": "Update Complete",
+        "updater_complete_msg": "The app has been updated to version {ver}. Click OK to restart.",
+        "updater_apply_failed": "Failed to install the update automatically: {err}",
         "updater_failed": "Failed to download update. Please try again later.",
         "updater_error": "Unable to check for updates right now. Please check your internet connection and try again.",
         "settings_check_updates_startup": "Check for updates automatically on startup",
@@ -877,7 +891,7 @@ TRANSLATIONS = {
 
         # About Dialog
         "about_title": "About Streamer App",
-        "about_body": "Streamer App version 2.2\n\nAccessible audio and media player for screen reader users and streamers.\nFeatures Standard Mode, Advanced Mode, sleep timer, instant live language switching, and application updates.",
+        "about_body": "Streamer App version 2.3\n\nAccessible audio and media player for screen reader users and streamers.\nFeatures Standard Mode, Advanced Mode, sleep timer, instant live language switching, and application updates.",
     }
 }
 

@@ -1,6 +1,13 @@
 Catatan Perubahan (Changelog)
 
 ================================================================================
+v2.3.0 (03/12/2026):
+- Pengurutan Natural: Daftar file dan folder kini diurutkan secara numerik (1.mp3, 2.mp3, ..., 10.mp3), tidak lagi 1, 10, 2.
+- Updater Otomatis: Pembaruan kini diekstrak dan dipasang otomatis tanpa perlu membongkar file ZIP secara manual, lalu menampilkan konfirmasi OK untuk memulai ulang aplikasi sambil menjaga config.json pengguna.
+- Dialog Changelog Updater: Saat ada versi baru, aplikasi menampilkan catatan rilis dalam kotak teks read-only beserta tombol Perbarui dan Nanti Saja.
+- Perbaikan Bug: Memperbaiki status tombol Play/Pause setelah trek selesai diputar, pemutaran file di luar filter saat dibuka atau di-drag-and-drop, penutupan pemutar saat keluar, serta path now_playing.txt dan stream_timestamps.txt.
+
+================================================================================
 v2.2.0 (26/11/2026):
 - Fitur Baru: Kotak edit input volume manual di sebelah slider volume. Ketik angka volume target lalu tekan Enter untuk mengubah volume secara halus mengikuti durasi fading pada Pengaturan.
 - Aksesibilitas: Menyelaraskan pelaporan nilai slider volume di pembaca layar (MSAA) agar sama persis dengan nilai volume asli (0-150%) dan kotak edit manual.
